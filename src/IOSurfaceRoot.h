@@ -57,6 +57,7 @@ public:
 	static IOSurfaceRoot* instance();
 	static void registerSelf(ServiceRegistry* targetServiceRegistry);
 private:
+	IOReturn getConfiguration(void* outputData, IOByteCount* outputCount);
 	IOReturn createSurface(const void* inputData, void* outputData, IOByteCount inputCount, IOByteCount* outputCount);
 	IOReturn releaseSurface(IOSurfaceID surfaceID);
 	IOReturn lockSurface(const _IOSurfaceLockUnlock* inputData, void* outputData, IOByteCount inputCount, IOByteCount* outputCount);

@@ -131,6 +131,21 @@ IOReturn IOSurfaceRoot::newUserClient(uint32_t type, IOUserClient** client)
 	return kIOReturnSuccess;
 }
 
+// IOSurfacePriv.h leaves 13 unnamed. A client sends it first after opening the connection: no scalar or struct input, no scalar
+// output, a 40-byte struct output (seen in iokitd's request log from Activity Monitor on the dyld-cache stage), and aborts with
+// "IOSurface.framework versus IOSurface.kext version mismatch" when iokitd answers Unsupported.
+static const UInt32 kIOSurfaceMethodGetConfiguration = 13;
+
+// Real macOS 26.1 (25B78), our own client program (darling_probe3), IOServiceOpen type 0 then selector 13 with a 40-byte struct
+// output and nothing else: success, the ten uint32 words below, the same on two calls. Every other output size from 4 to 4096
+// (36, 39, 41, 44, 48, 64, 128 among them) returned kIOReturnBadArgument.
+// OBSERVED-BUT-UNEXPLAINED: what each word means. Public sources only show that IOSurface.framework exposes per-property
+// maxima and alignments (IOSurfaceGetPropertyMaximum / IOSurfaceGetPropertyAlignment in IOSurfaceRef.h); none says that this
+// struct carries them or in which order. NEEDS-REAL-MAC: whether the reply depends on the caller or on the machine (it is
+// replayed unchanged here), and how the real service treats a struct input or a scalar output on this selector.
+static const uint32_t kIOSurfaceConfigurationReply[10] = {16383, 127, 32768, 0, 16384, 0, 16384, 0, 65536, 0};
+static_assert(sizeof(kIOSurfaceConfigurationReply) == 40, "selector 13 replies with exactly 40 bytes");
+
 IOExternalMethod *IOSurfaceRoot::getExternalMethodForIndex(UInt32 index)
 {
 	// Not const: each entry is bound to this object when it is returned. Selectors the table skips (the enum in
@@ -166,6 +181,14 @@ IOExternalMethod *IOSurfaceRoot::getExternalMethodForIndex(UInt32 index)
 			.count0 = 1,
 			.count1 = kIOUCVariableStructureSize,
 		},
+		// Scalar-in 0, struct-out exactly 40: iokitd's scalarI_structureO shim answers kIOReturnBadArgument for any other count,
+		// as the real service does for any other output size.
+		[kIOSurfaceMethodGetConfiguration] = {
+			.func = IOMethod(&IOSurfaceRoot::getConfiguration),
+			.flags = kIOUCScalarIStructO,
+			.count0 = 0,
+			.count1 = sizeof(kIOSurfaceConfigurationReply),
+		},
 		[kIOSurfaceMethodIncrementUseCount] = {
 			.func = IOMethod(&IOSurfaceRoot::incrementSurfaceUseCount),
 			.flags = kIOUCScalarIScalarO,
@@ -199,6 +222,13 @@ IOExternalMethod *IOSurfaceRoot::getExternalMethodForIndex(UInt32 index)
 
 	methods[index].object = this;
 	return &methods[index];
+}
+
+IOReturn IOSurfaceRoot::getConfiguration(void* outputData, IOByteCount* outputCount)
+{
+	memcpy(outputData, kIOSurfaceConfigurationReply, sizeof(kIOSurfaceConfigurationReply));
+	*outputCount = sizeof(kIOSurfaceConfigurationReply);
+	return kIOReturnSuccess;
 }
 
 IOReturn IOSurfaceRoot::createSurface(const void* inputData, void* outputData, IOByteCount inputCount, IOByteCount* outputCount)
