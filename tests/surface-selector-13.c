@@ -3,15 +3,18 @@
 // IOSurface.framework (as the dyld cache serves it) calls selector 13 right after opening the connection, with no
 // scalar or struct input, no scalar output and a 40-byte struct output, and aborts with "IOSurface.framework versus
 // IOSurface.kext version mismatch" when iokitd answers kIOReturnUnsupported. On a real Mac (macOS 26.1, our own probe
-// darling_probe3) that call succeeds with a fixed reply, and any other struct output size answers kIOReturnBadArgument.
+// darling_probe3) that call succeeds with a fixed reply, and each of 15 other struct output sizes it tried answered kIOReturnBadArgument.
 //
 // Checks, with the answers the real service gave:
 //   - selector 13 with a 40-byte struct output succeeds, returns 40 bytes, the ten uint32 words
 //     16383 127 32768 0 16384 0 16384 0 65536 0, and the same again on a second call;
-//   - output sizes 0, 4, 36, 39, 41, 44, 48, 128 and 4096 answer kIOReturnBadArgument (the real service did for 4 to 4096);
+//   - output sizes 4, 36, 39, 41, 44, 48, 128 and 4096 answer kIOReturnBadArgument (the real service did for each of these);
+//     size 0 does too, but that one is Darling-specific: it has no real-Mac basis and fails inside iokitd's MIG path;
 //   - a scalar input on an otherwise right call answers kIOReturnBadArgument (iokitd's method table checks the scalar input
 //     count; NEEDS-REAL-MAC whether the real service does);
 //   - iokitd is alive afterwards: selector 5 (a gap) still answers kIOReturnUnsupported.
+// A guest client cannot tell a reply word that was written as 0 from one that was never written (the server buffer is not
+// poisoned), so tests/surface-selector-13-reply.py checks the reply function against a poisoned buffer.
 // Prints PASS or the first FAIL; exit status 0 on PASS. Build as get-matching-service.c, without RAW_MIG.
 #include <stdio.h>
 #include <stdlib.h>
@@ -82,7 +85,8 @@ int main(void)
 	expect_reply(connect, "selector 13, struct output 40");
 	expect_reply(connect, "selector 13, struct output 40, second call");
 
-	static const size_t bad[] = {0, 4, 36, 39, 41, 44, 48, 128, 4096};
+	// Real-Mac sizes first; 0 is Darling-specific (not probed on a real Mac).
+	static const size_t bad[] = {4, 36, 39, 41, 44, 48, 128, 4096, 0};
 	for (unsigned i = 0; i < sizeof(bad) / sizeof(*bad); i++)
 		expect_bad_size(connect, bad[i]);
 

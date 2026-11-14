@@ -134,17 +134,15 @@ IOReturn IOSurfaceRoot::newUserClient(uint32_t type, IOUserClient** client)
 // IOSurfacePriv.h leaves 13 unnamed. A client sends it first after opening the connection: no scalar or struct input, no scalar
 // output, a 40-byte struct output (seen in iokitd's request log from Activity Monitor on the dyld-cache stage), and aborts with
 // "IOSurface.framework versus IOSurface.kext version mismatch" when iokitd answers Unsupported.
-static const UInt32 kIOSurfaceMethodGetConfiguration = 13;
+static const UInt32 kIOSurfaceMethodSelector13 = 13;
 
 // Real macOS 26.1 (25B78), our own client program (darling_probe3), IOServiceOpen type 0 then selector 13 with a 40-byte struct
-// output and nothing else: success, the ten uint32 words below, the same on two calls. Every other output size from 4 to 4096
-// (36, 39, 41, 44, 48, 64, 128 among them) returned kIOReturnBadArgument.
-// OBSERVED-BUT-UNEXPLAINED: what each word means. Public sources only show that IOSurface.framework exposes per-property
-// maxima and alignments (IOSurfaceGetPropertyMaximum / IOSurfaceGetPropertyAlignment in IOSurfaceRef.h); none says that this
-// struct carries them or in which order. NEEDS-REAL-MAC: whether the reply depends on the caller or on the machine (it is
-// replayed unchanged here), and how the real service treats a struct input or a scalar output on this selector.
-static const uint32_t kIOSurfaceConfigurationReply[10] = {16383, 127, 32768, 0, 16384, 0, 16384, 0, 65536, 0};
-static_assert(sizeof(kIOSurfaceConfigurationReply) == 40, "selector 13 replies with exactly 40 bytes");
+// output and nothing else: success, the ten uint32 words below, the same on two calls. The probe also tried struct output sizes
+// 4, 8, 16, 24, 32, 36, 39, 41, 44, 48, 56, 64, 80, 96, 128 and 4096, and each returned kIOReturnBadArgument; no other size was tried.
+// OBSERVED-BUT-UNEXPLAINED: what the words mean. No public source says. NEEDS-REAL-MAC: whether the reply depends on the caller
+// or on the machine (it is replayed unchanged here), and how the real service treats a struct input or a scalar output.
+static const uint32_t selector13Reply[10] = {16383, 127, 32768, 0, 16384, 0, 16384, 0, 65536, 0};
+static_assert(sizeof(selector13Reply) == 40, "selector 13 replies with exactly 40 bytes");
 
 IOExternalMethod *IOSurfaceRoot::getExternalMethodForIndex(UInt32 index)
 {
@@ -183,11 +181,11 @@ IOExternalMethod *IOSurfaceRoot::getExternalMethodForIndex(UInt32 index)
 		},
 		// Scalar-in 0, struct-out exactly 40: iokitd's scalarI_structureO shim answers kIOReturnBadArgument for any other count,
 		// as the real service does for any other output size.
-		[kIOSurfaceMethodGetConfiguration] = {
-			.func = IOMethod(&IOSurfaceRoot::getConfiguration),
+		[kIOSurfaceMethodSelector13] = {
+			.func = IOMethod(&IOSurfaceRoot::answerSelector13),
 			.flags = kIOUCScalarIStructO,
 			.count0 = 0,
-			.count1 = sizeof(kIOSurfaceConfigurationReply),
+			.count1 = sizeof(selector13Reply),
 		},
 		[kIOSurfaceMethodIncrementUseCount] = {
 			.func = IOMethod(&IOSurfaceRoot::incrementSurfaceUseCount),
@@ -224,10 +222,10 @@ IOExternalMethod *IOSurfaceRoot::getExternalMethodForIndex(UInt32 index)
 	return &methods[index];
 }
 
-IOReturn IOSurfaceRoot::getConfiguration(void* outputData, IOByteCount* outputCount)
+IOReturn IOSurfaceRoot::answerSelector13(void* outputData, IOByteCount* outputCount)
 {
-	memcpy(outputData, kIOSurfaceConfigurationReply, sizeof(kIOSurfaceConfigurationReply));
-	*outputCount = sizeof(kIOSurfaceConfigurationReply);
+	memcpy(outputData, selector13Reply, sizeof(selector13Reply));
+	*outputCount = sizeof(selector13Reply);
 	return kIOReturnSuccess;
 }
 
