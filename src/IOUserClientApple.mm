@@ -390,7 +390,8 @@ is_io_connect_method
 	//IOMemoryDescriptor * inputMD  = NULL;
 	//IOMemoryDescriptor * outputMD = NULL;
 
-	bzero(&args.__reserved[0], sizeof(args.__reserved));
+	// Every field is read back below or by externalMethod; zero them all, not only the reserved ones.
+	bzero(&args, sizeof(args));
 	args.__reservedA = 0;
 	args.version = kIOExternalMethodArgumentsCurrentVersion;
 
