@@ -1,7 +1,8 @@
 // Guest test (Darling, iokitd running): IOSurfaceRoot's connection and selectors its method table does not fill.
 //
 // IOSurfaceRoot's external method table is indexed by selector, and the selector enum in IOSurfacePriv.h has gaps
-// (5-8, 12, 13, 16-33) and selectors iokitd does not implement (SetValue 9, GetValues 10, RemoveValue 11). A skipped
+// (5-8, 12, 16-33; selector 13 has its own test, surface-selector-13.c) and selectors iokitd does not implement
+// (SetValue 9, GetValues 10, RemoveValue 11). A skipped
 // entry has no function, and iokitd called it: the daemon died with a null program counter, and a client such as
 // Activity Monitor then aborted on its dead connection. getExternalMethodForIndex also kept the first selector's
 // entry in a function-local static and returned it for every later selector.
